@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Costing Gap{% endblock %}</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+    
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Custom CSS -->
+    <link href="{{ url_for('static', filename='css/main.css') }}" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+    <style>
+        /* ABSOLUTE FIX - Prevent all layout shifts */
+        #sidebar {
+            height: calc(100vh - 70px) !important;
+            min-height: calc(100vh - 70px) !important;
+            max-height: calc(100vh - 70px) !important;
+            contain: strict !important;
+            content-visibility: auto !important;
+        }
+        #sidebar .nav-item {
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            flex-shrink: 0 !important;
+            contain: layout style paint !important;
+        }
+        #sidebar .nav-group-header,
+        #sidebar.collapsed .nav-group-header,
+        #sidebar.collapsed .nav-items .nav-group-header {
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            flex-shrink: 0 !important;
+            contain: layout style paint !important;
+            transition: none !important;
+        }
+        .nav-group-items {
+            max-height: 0 !important;
+            height: 0 !important;
+            overflow: hidden !important;
+            transition: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .nav-group-items:not(.collapsed) {
+            transition: max-height 0.3s ease !important;
+            max-height: 1000px !important;
+            height: auto !important;
+        }
+    </style>
+    <script>
+        // Calculate and set height ONCE before any rendering
+        (function() {
+            const h = Math.floor(window.innerHeight - 70);
+            // Set on documentElement so it's available immediately
+            document.documentElement.style.setProperty('--sidebar-fixed-height', h + 'px');
+            // Also inject style tag
+            const s = document.createElement('style');
+            s.id = 'sidebar-height-permanent';
+            s.textContent = '#sidebar{height:' + h + 'px!important;min-height:' + h + 'px!important;max-height:' + h + 'px!important;transition-property:width,transform,min-width,max-width!important;}';
+            (document.head || document.documentElement).insertBefore(s, (document.head || document.documentElement).firstChild);
+        })();
+    </script>
+</head>
+<body>
+    <!-- Header/Top Bar -->
+    <header class="header">
+        <div class="logo">
+            <img src="https://complianceonboarding-a2eydpg5bdh5duhr.eastus2-01.azurewebsites.net/static/logo.png" alt="COPAP" class="copap-logo">
+        </div>
+        <div class="title">Costing Gap</div>
+        <div class="user-controls">
+            <i class="bi bi-bell"></i>
+            <div class="user-menu-dropdown">
+                <button class="user-menu-btn" id="userMenuBtn" title="User menu">
+                    <i class="bi bi-person-circle"></i>
+                </button>
+                <div class="user-menu-content" id="userMenuContent">
+                    <a href="#" class="user-menu-item">
+                        <i class="bi bi-box-arrow-right"></i>
+                        <span>Sign out</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Sidebar -->
+    <nav id="sidebar" class="sidebar collapsed" style="height: var(--sidebar-fixed-height, calc(100vh - 70px)) !important; min-height: var(--sidebar-fixed-height, calc(100vh - 70px)) !important; max-height: var(--sidebar-fixed-height, calc(100vh - 70px)) !important;">
+        <div class="sidebar-header">
+            <button id="sidebarToggle" class="sidebar-toggle">
+                <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+        
+        <div class="sidebar-top-actions">
+            <a href="{{ url_for('main.index') }}" class="sidebar-icon-btn" data-page="home" title="Home">
+                <i class="bi bi-house"></i>
+            </a>
+            <button class="sidebar-icon-btn" id="sidebarSearchBtn" title="Search" style="cursor: pointer;">
+                <i class="bi bi-search"></i>
+            </button>
+        </div>
+        
+        <!-- Search Modal -->
+        <div class="modal fade" id="sidebarSearchModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">
+                            <i class="bi bi-search me-2"></i>Search Pages
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="input-group mb-3">
+                            <input type="text" class="form-control" id="sidebarSearchInput" placeholder="Search for pages..." autocomplete="off">
+                            <button class="btn btn-outline-secondary" type="button" id="sidebarSearchSubmit">
+                                <i class="bi bi-search"></i>
+                            </button>
+                        </div>
+                        <div id="sidebarSearchResults" style="max-height: 400px; overflow-y: auto;">
+                            <p class="text-muted text-center p-3">Enter a search term to find pages...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="nav-items">
+            <a href="{{ url_for('main.index') }}" class="nav-item" data-page="costing-gap">
+                <i class="bi bi-table"></i>
+                <span>Costing Gap</span>
+            </a>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="main-content expanded">
+        <div class="content-wrapper">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+
+    <!-- Floating Toggle Button (appears when sidebar is collapsed) -->
+    <div class="floating-toggle" id="floatingToggle">
+        <i class="bi bi-chevron-right"></i>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/components/navigation.js') }}"></script>
+    
+    <!-- User Menu Dropdown Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const userMenuBtn = document.getElementById('userMenuBtn');
+            const userMenuContent = document.getElementById('userMenuContent');
+            
+            if (userMenuBtn && userMenuContent) {
+                // Toggle dropdown on button click
+                userMenuBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    userMenuContent.classList.toggle('show');
+                });
+                
+                // Close dropdown when clicking outside
+                document.addEventListener('click', function(e) {
+                    if (!userMenuBtn.contains(e.target) && !userMenuContent.contains(e.target)) {
+                        userMenuContent.classList.remove('show');
+                    }
+                });
+                
+                // Close dropdown on escape key
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape') {
+                        userMenuContent.classList.remove('show');
+                    }
+                });
+            }
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

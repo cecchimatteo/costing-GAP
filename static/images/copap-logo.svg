@@ -1,0 +1,15 @@
+<svg width="200" height="40" xmlns="http://www.w3.org/2000/svg">
+  <!-- Stylized C+O combination -->
+  <path d="M 10 20 Q 10 10 20 10 Q 30 10 30 20" stroke="#2D5F3F" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="45" cy="20" r="12" stroke="#2D5F3F" stroke-width="3" fill="none"/>
+  <circle cx="45" cy="20" r="5" fill="#FFD700"/>
+  
+  <!-- P -->
+  <path d="M 65 8 L 65 32 M 65 8 L 75 8 Q 80 8 80 13 Q 80 18 75 18 L 65 18" stroke="#2D5F3F" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  
+  <!-- A -->
+  <path d="M 90 32 L 95 8 M 95 8 L 100 32 M 88 22 L 102 22" stroke="#2D5F3F" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  
+  <!-- P -->
+  <path d="M 110 8 L 110 32 M 110 8 L 120 8 Q 125 8 125 13 Q 125 18 120 18 L 110 18" stroke="#2D5F3F" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

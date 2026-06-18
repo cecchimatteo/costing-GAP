@@ -1,0 +1,1697 @@
+{% extends "base.html" %}
+
+{% macro cac_page_url(num) -%}
+{{ url_for('main.index', page=num, page_size=page_size_current, date_from=date_from, date_to=date_to) }}
+{%- endmacro %}
+
+{% macro cac_pim_refresh_url() -%}
+{{ url_for('main.index', date_from=date_from, date_to=date_to, page=request.args.get('page', 1)|int, page_size=page_size_current|default(15), refresh_pim=1) }}
+{%- endmacro %}
+
+{% macro cac_cache_refresh_url() -%}
+{{ url_for('main.index', date_from=date_from, date_to=date_to, page=request.args.get('page', 1)|int, page_size=page_size_current|default(15), refresh_cache=1) }}
+{%- endmacro %}
+
+{% block title %}Costing Gap{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Match Related Worksheet Management: Inter, white card, horizontal rules only */
+    .cac-bfr-page { font-family: 'Inter', sans-serif; color: #111827; }
+    #cacCardFilters, #cacCardSummary, #cacCardDetail {
+        position: relative;
+        background: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        padding: 1rem;
+        padding-bottom: 0;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        display: flex;
+        flex-direction: column;
+        margin-left: 1.25rem;
+        margin-right: 1.25rem;
+        margin-bottom: 1.5rem;
+        max-width: calc(100% - 2.5rem);
+        box-sizing: border-box;
+    }
+    @media (max-width: 576px) {
+        #cacCardFilters, #cacCardSummary, #cacCardDetail {
+            margin-left: 0.75rem;
+            margin-right: 0.75rem;
+            max-width: calc(100% - 1.5rem);
+        }
+    }
+    #cacCardFilters { padding-bottom: 0.75rem; }
+    .cac-bfr-card-head {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        border-bottom: 1px solid #E5E7EB;
+        padding-bottom: 0.5rem;
+    }
+    .cac-bfr-card-head h2 {
+        margin: 0;
+        font-family: 'Inter', sans-serif;
+        font-size: 16px;
+        font-weight: 500;
+        color: #111827;
+    }
+    .cac-bfr-card-head i { font-size: 0.875rem; color: #6B7280; }
+
+    .cac-page-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.5rem;
+    }
+    .cac-page-header h1 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #111827;
+        margin: 0;
+    }
+    .cac-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: #2d5f3f;
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+    .cac-back:hover { color: #1f4530; }
+
+    .cac-filter-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.85rem 1rem;
+        align-items: flex-end;
+    }
+    .cac-field { display: flex; flex-direction: column; gap: 0.2rem; }
+    .cac-field label {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        color: #6B7280;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .cac-field input, .cac-field select {
+        padding: 0.5rem 0.6rem;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        font-size: 0.8125rem;
+        min-height: 2.25rem;
+    }
+    .cac-btn-primary {
+        padding: 0.5rem 1.1rem;
+        background: #2d5f3f;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        cursor: pointer;
+        min-height: 2.25rem;
+    }
+    .cac-btn-primary:hover { background: #264f36; }
+    .cac-hint { font-size: 0.6875rem; color: #9CA3AF; margin-top: 0.5rem; }
+    .cac-pim-refresh-link {
+        color: #2d5f3f;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .cac-pim-refresh-link:hover { text-decoration: underline; color: #1f4530; }
+
+    .cac-bfr-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+        margin: 0;
+        padding: 0;
+        flex: 1;
+        min-height: 0;
+    }
+    /* Flex column children default to min-width:auto and refuse to shrink — kills table overflow scroll. */
+    #cacCardDetail .cac-bfr-scroll {
+        min-width: 0;
+        width: 100%;
+        overflow-x: hidden;
+    }
+    #cacCardSummary .cac-bfr-scroll {
+        min-width: 0;
+        width: 100%;
+        overflow-x: hidden;
+    }
+    .cac-bfr-page table.cac-bfr-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: 'Inter', sans-serif;
+        font-size: 11px;
+        table-layout: auto;
+        margin: 0;
+    }
+    .cac-bfr-page table.cac-bfr-table thead th {
+        padding: 0.4rem 0.5rem;
+        text-align: left;
+        color: #6B7280;
+        font-weight: 600;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        line-height: 1.2;
+        vertical-align: middle;
+        border-bottom: 1px solid #E5E7EB;
+        white-space: nowrap;
+        box-sizing: border-box;
+    }
+    .cac-bfr-page table.cac-bfr-table thead th.cac-th-num,
+    .cac-bfr-page table.cac-bfr-table tbody td.cac-num,
+    .cac-bfr-page table.cac-bfr-table tfoot td.cac-num {
+        text-align: left;
+    }
+    .cac-bfr-page table.cac-bfr-table tbody td {
+        padding: 0.4rem 0.5rem;
+        color: #374151;
+        font-size: 11px;
+        vertical-align: middle;
+        border-bottom: 1px solid #E5E7EB;
+        line-height: 1.25;
+        box-sizing: border-box;
+        white-space: nowrap;
+    }
+    .cac-bfr-page table.cac-bfr-table tbody tr.cac-sum-row:hover td { background-color: #F9FAFB; }
+    .cac-bfr-page table.cac-bfr-table tbody tr.cac-sum-row.is-open td { background-color: #EFF6FF; }
+    .cac-bfr-page table.cac-bfr-table tbody tr.cac-sum-row { cursor: pointer; }
+    .cac-bfr-page table.cac-bfr-table tbody tr.cac-gl-row td {
+        background: #F3F4F6;
+        padding: 0;
+        border-bottom: 1px solid #E5E7EB;
+        vertical-align: top;
+    }
+    .cac-bfr-page table.cac-bfr-table td.cac-num {
+        font-variant-numeric: tabular-nums;
+        color: #374151;
+    }
+    .cac-bfr-page table.cac-bfr-table td.cac-line { font-weight: 500; color: #111827; }
+    .cac-bfr-page table.cac-bfr-table tfoot td {
+        padding: 0.4rem 0.5rem;
+        font-weight: 600;
+        color: #111827;
+        background: #F9FAFB;
+        border-top: 1px solid #E5E7EB;
+        border-bottom: 1px solid #E5E7EB;
+        font-size: 11px;
+    }
+
+    .cac-sum-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    .cac-sum-chev {
+        color: #9CA3AF;
+        flex-shrink: 0;
+        display: flex;
+        transition: transform 0.2s ease;
+        font-size: 0.875rem;
+    }
+    .cac-sum-row.is-open .cac-sum-chev {
+        transform: rotate(90deg);
+        color: #2563EB;
+    }
+    .cac-gl-badge {
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #6B7280;
+        background: #E5E7EB;
+        padding: 0.1rem 0.35rem;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
+    .cac-bfr-page #cac-detail-table tbody tr.cac-final-data-row:hover td { background-color: #F9FAFB; }
+    /*
+      Worksheet details: table-layout:fixed + width 100% + percentage colgroup so the grid fills the card
+      without horizontal scroll; long customer/vendor text ellipsizes (see .cac-d-text).
+    */
+    #cac-detail-table {
+        table-layout: fixed;
+        width: 100%;
+        max-width: 100%;
+    }
+    #cac-detail-table th.cac-detail-metric-col,
+    #cac-detail-table td.cac-detail-metric-col {
+        box-sizing: border-box;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #cac-detail-table td.cac-num.cac-detail-metric-col {
+        white-space: nowrap;
+    }
+    #cac-detail-table thead th.cac-detail-metric-col {
+        white-space: nowrap;
+    }
+    #cac-detail-table tbody tr.cac-final-data-row.rwm-data-row {
+        height: 36px;
+    }
+    #cac-detail-table tbody tr.cac-final-data-row.rwm-data-row td {
+        min-height: 36px;
+        vertical-align: middle;
+    }
+    #cac-detail-table thead th.rwm-th-expand {
+        width: 32px;
+        padding-left: 0.25rem;
+        padding-right: 0.25rem;
+        text-align: center;
+    }
+    #cac-detail-table .rwm-expand-cell {
+        text-align: center;
+        vertical-align: middle !important;
+        padding-left: 0.25rem !important;
+        padding-right: 0.25rem !important;
+    }
+    #cac-detail-table .rwm-expand-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        color: #6B7280;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+    }
+    #cac-detail-table .rwm-expand-btn:hover { background: #F3F4F6; color: #111827; }
+    #cac-detail-table .rwm-expand-btn .bi-chevron-right { transition: transform 0.15s ease; display: block; }
+    #cac-detail-table .rwm-expand-btn[aria-expanded="true"] .bi-chevron-right { transform: rotate(90deg); }
+    #cac-detail-table .cac-expand-spacer {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+    }
+    #cac-detail-table tbody tr.rwm-expand-panel td {
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        border-bottom: 1px solid #E5E7EB;
+        background: #F3F4F6;
+        white-space: normal;
+    }
+    #cac-detail-table .rwm-expand-panel-cell { vertical-align: top !important; }
+    /* Nested table: match Related Worksheet Management expand (rwm-expand-table) */
+    #cac-detail-table .rwm-expand-inner {
+        padding: 0.65rem 0.85rem;
+        font-size: 11px;
+        color: #374151;
+        width: 100%;
+        box-sizing: border-box;
+        min-width: 0;
+        background: #F3F4F6;
+        border-radius: 6px;
+    }
+    #cac-detail-table .rwm-expand-inner.cac-expand-inner-fullwidth {
+        width: 100%;
+        max-width: 100%;
+    }
+    #cac-detail-table tbody tr.rwm-expand-panel > td.rwm-expand-panel-cell {
+        width: 100%;
+    }
+    #cac-detail-table .rwm-expand-table-wrap {
+        width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        background: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 6px;
+        padding: 0.5rem 0.65rem;
+        box-sizing: border-box;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table {
+        border-collapse: collapse;
+        font-size: 11px;
+        background: #FFFFFF !important;
+    }
+    #cac-detail-table .rwm-expand-inner table.cac-finalwks-members-table {
+        width: 100%;
+        max-width: 100%;
+        table-layout: fixed;
+    }
+    #cac-detail-table .cac-finalwks-members-wrap {
+        overflow-x: hidden;
+        min-width: 0;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table th.cac-detail-metric-col,
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table td.cac-detail-metric-col {
+        box-sizing: border-box;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table td.rwm-ec-num.cac-detail-metric-col {
+        white-space: nowrap;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table > thead > tr > th,
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table > tbody > tr > td {
+        padding: 0.65rem 0.75rem !important;
+        line-height: 1.35 !important;
+        vertical-align: middle !important;
+        box-sizing: border-box !important;
+        min-height: 0 !important;
+        height: auto !important;
+        max-height: none !important;
+        border-bottom: 1px solid #E5E7EB;
+        background: #FFFFFF !important;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table > thead > tr > th {
+        text-align: left;
+        color: #6B7280;
+        font-weight: 600;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #cac-detail-table .cac-finalwks-members-table > thead > tr > th.cac-nest-text {
+        min-width: 0;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table > thead > tr > th.rwm-ec-num {
+        text-align: right !important;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table:not(.cac-finalwks-members-table) > tbody > tr > td {
+        text-align: left;
+        color: #374151;
+        font-size: 11px;
+        white-space: normal !important;
+        overflow: visible !important;
+        word-break: break-word;
+        font-variant-numeric: tabular-nums;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table:not(.cac-finalwks-members-table) > tbody > tr > td.rwm-ec-num {
+        text-align: right !important;
+        white-space: nowrap !important;
+    }
+    #cac-detail-table .cac-finalwks-members-table > tbody > tr > td {
+        text-align: left;
+        color: #374151;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        vertical-align: middle !important;
+    }
+    #cac-detail-table .cac-finalwks-members-table > tbody > tr > td:not(.rwm-ec-num) {
+        min-width: 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        word-break: normal !important;
+    }
+    #cac-detail-table .cac-finalwks-members-table > tbody > tr > td.rwm-ec-num {
+        text-align: right !important;
+        white-space: nowrap !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table > tbody > tr:last-child > td { border-bottom: none; }
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table .cac-th-gp,
+    #cac-detail-table .rwm-expand-inner table.rwm-expand-table .cac-td-gp {
+        background: #f8fafc !important;
+    }
+    #cac-detail-table .cac-th-gp,
+    #cac-detail-table .cac-td-gp {
+        background: #f8fafc;
+    }
+    .cac-nested-heading {
+        font-size: 10px;
+        font-weight: 600;
+        color: #6B7280;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 0 0 0.35rem 0;
+    }
+    #cac-detail-table .cac-cluster-journal-section {
+        margin-top: 0.85rem;
+        padding-top: 0.65rem;
+        border-top: 1px solid #E5E7EB;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    /* Transaction ledger + IC tables: use full width of expand panel */
+    #cac-detail-table .rwm-expand-inner .cac-cluster-journal-section .rwm-expand-table-wrap {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    #cac-detail-table .rwm-expand-inner table.cac-cluster-journal-table {
+        width: 100% !important;
+        min-width: 100%;
+        max-width: none;
+        table-layout: auto;
+        border-collapse: collapse;
+    }
+    #cac-detail-table .rwm-expand-inner table.cac-cluster-journal-table th,
+    #cac-detail-table .rwm-expand-inner table.cac-cluster-journal-table td {
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        vertical-align: top;
+    }
+    #cac-detail-table .rwm-expand-inner table.cac-cluster-journal-table td.rwm-ec-num {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    .cac-ledger-filter-row {
+        display: flex;
+        align-items: center;
+        margin: 0 0 0.4rem 0;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    .cac-ledger-filter-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0;
+        font-size: 11px;
+        font-weight: 500;
+        color: #374151;
+        cursor: pointer;
+        user-select: none;
+    }
+    .cac-ledger-filter-label input {
+        width: 14px;
+        height: 14px;
+        margin: 0;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+    #cac-detail-table td.cac-d-text,
+    #cac-detail-table th.cac-d-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* Summary transpose: fill card width; long trade-type names ellipsize */
+    #cac-summary-transpose-table {
+        table-layout: fixed;
+        width: 100%;
+        max-width: 100%;
+    }
+    #cac-summary-transpose-table td.cac-line.cac-d-text,
+    #cac-summary-transpose-table th.cac-d-text,
+    #cac-summary-transpose-table tfoot td:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    #cac-summary-transpose-table th.cac-detail-metric-col,
+    #cac-summary-transpose-table td.cac-detail-metric-col,
+    #cac-summary-transpose-table tfoot td.cac-num {
+        box-sizing: border-box;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    #cac-summary-transpose-table tbody tr.cac-sum-tt-row {
+        height: 36px;
+    }
+    #cac-summary-transpose-table tbody tr.cac-sum-tt-row td {
+        min-height: 36px;
+        vertical-align: middle;
+    }
+    #cacFilterContent.cac-filter-open { display: block !important; visibility: visible !important; }
+
+    .cac-gl-nested {
+        padding: 0.75rem 0.85rem 0.9rem;
+    }
+    .cac-gl-scroll {
+        overflow: auto;
+        max-height: min(360px, 50vh);
+        border-radius: 6px;
+        border: 1px solid #E5E7EB;
+        background: #fff;
+    }
+    .cac-gl-scroll table { font-size: 0.75rem; }
+    .cac-gl-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #F9FAFB;
+        box-shadow: 0 1px 0 #E5E7EB;
+    }
+    .cac-gl-empty {
+        margin: 0;
+        padding: 0.65rem 0.85rem;
+        font-size: 0.75rem;
+        color: #9CA3AF;
+    }
+
+    .cac-pagination {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        margin-top: 0.75rem;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+        border-top: 1px solid #E5E7EB;
+        font-family: 'Inter', sans-serif;
+        font-size: 11px;
+        color: #6B7280;
+    }
+    .cac-pagination a {
+        color: #2d5f3f;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .cac-pagination a:hover { text-decoration: underline; }
+    .cac-pagination .cac-page-muted { color: #D1D5DB; font-weight: 500; }
+
+    .cac-alert { border-radius: 8px; padding: 1rem; font-size: 0.8125rem; }
+    .cac-alert-err { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; }
+    .cac-alert-warn { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
+
+    .cac-logic-btn.cac-logic-active { background: #2d5f3f !important; color: #fff !important; }
+    .cac-locked-chip { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 11px; padding: 0.35rem 0.5rem; background: #F3F4F6; border-radius: 6px; border: 1px solid #E5E7EB; }
+    .cac-locked-chip button { border: none; background: transparent; color: #6B7280; cursor: pointer; padding: 0 0.2rem; font-size: 14px; line-height: 1; }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid cac-bfr-page py-3">
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="cac-page-header">
+                <div>
+                    <h1 class="mb-0">Costing Gap</h1>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-12 col-lg-6">
+            <div id="cacCardFilters">
+                <div class="cac-bfr-card-head">
+                    <i class="bi bi-calendar3"></i>
+                    <h2>Period</h2>
+                </div>
+                <form method="get" action="{{ url_for('main.index') }}" class="cac-filter-grid" id="cacPeriodForm">
+                    <input type="hidden" name="page" value="1">
+                    <div class="cac-field">
+                        <label for="date_from">From</label>
+                        <input type="date" id="date_from" name="date_from" value="{{ date_from }}">
+                    </div>
+                    <div class="cac-field">
+                        <label for="date_to">To</label>
+                        <input type="date" id="date_to" name="date_to" value="{{ date_to }}">
+                    </div>
+                    <div class="cac-field">
+                        <label for="page_size">Rows per page</label>
+                        <select id="page_size" name="page_size">
+                            {% set wks_sizes = [10, 15, 25, 50, 100, 200] %}
+                            {% set ps_cur = page_size_current|default(15) %}
+                            {% if ps_cur not in wks_sizes %}
+                            <option value="{{ ps_cur }}" selected>{{ ps_cur }}</option>
+                            {% endif %}
+                            {% for n in wks_sizes %}
+                            <option value="{{ n }}" {% if ps_cur == n %}selected{% endif %}>{{ n }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="cac-btn-primary">Apply</button>
+                </form>
+                {% if row_count is defined %}
+                <p class="cac-hint mb-1">Ledger rows in range: {{ row_count }}{% if final_wks_count is defined %} · Final worksheets (cached): {{ final_wks_count }}{% endif %}</p>
+                {% endif %}
+                <p class="cac-hint mb-1">
+                    <a href="#" id="cacCacheRefreshLink" class="cac-pim-refresh-link">Refresh linked worksheets</a>
+                    — re-runs the BuySell consolidation (clusters new related-worksheet links from Cietrade); ~20s.
+                </p>
+                <p class="cac-hint mb-0">
+                    <a href="#" id="cacPimRefreshLink" class="cac-pim-refresh-link">Refresh Cietrade invoice master (PIM)</a>
+                    — run only when customer/vendor/RefSo data may have changed; may take a minute.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    {% if error_message %}
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="cac-alert cac-alert-err">
+                <strong>Could not load data.</strong> {{ error_message }}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if pim_refresh_failed %}
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="cac-alert cac-alert-err">
+                <strong>Invoice master refresh failed.</strong> See server logs for details. You can <a href="{{ url_for('main.index', date_from=date_from, date_to=date_to, page=request.args.get('page', 1)|int, page_size=page_size_current|default(15), flt_trade=flt_trade|default(''), flt_customer=flt_customer|default(''), flt_vendor=flt_vendor|default(''), flt_id=flt_id|default('')) }}" style="color: inherit; text-decoration: underline;">dismiss</a>.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if report and report.summary_transpose_rows is defined %}
+    <div class="row mb-3">
+        <div class="col-12">
+            <div id="cacCardSummary">
+                <div class="cac-bfr-card-head">
+                    <i class="bi bi-layers"></i>
+                    <h2>Summary by trade type</h2>
+                </div>
+
+                <div class="cac-bfr-scroll">
+                    {% set cac_sum_n_metric = (report.summary_transpose_metrics|length) + 1 %}
+                    {% set cac_sum_metric_pct = (78.0 / cac_sum_n_metric) if cac_sum_n_metric else 0 %}
+                    <table class="cac-bfr-table" id="cac-summary-transpose-table">
+                        <colgroup>
+                            <col style="width: 22%;" />
+                            {% for _k, _lbl in report.summary_transpose_metrics %}
+                            <col style="width: {{ cac_sum_metric_pct|round(4) }}%;" />
+                            {% endfor %}
+                            <col style="width: {{ cac_sum_metric_pct|round(4) }}%;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="cac-d-text">Trade type</th>
+                                {% for _k, lbl in report.summary_transpose_metrics %}
+                                <th class="cac-th-num cac-detail-metric-col">{{ lbl }}</th>
+                                {% endfor %}
+                                <th class="cac-th-num cac-th-gp cac-detail-metric-col">Gross profit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in report.summary_transpose_rows %}
+                            <tr class="cac-sum-tt-row">
+                                <td class="cac-line cac-d-text" title="{{ row.trade_type }}">{{ row.trade_type }}</td>
+                                {% for mk, _lbl in report.summary_transpose_metrics %}
+                                <td class="cac-num cac-detail-metric-col">{{ "{:,.2f}".format(row[mk]) }}</td>
+                                {% endfor %}
+                                <td class="cac-num cac-td-gp cac-detail-metric-col">{{ "{:,.2f}".format(row.gross_profit) }}</td>
+                            </tr>
+                            {% endfor %}
+                            {% if not report.summary_transpose_rows %}
+                            <tr class="cac-sum-tt-row"><td colspan="{{ 2 + (report.summary_transpose_metrics|length) }}" style="color:#6B7280;">No income-statement activity in this period.</td></tr>
+                            {% endif %}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="cac-line cac-d-text" title="{{ report.summary_transpose_totals.trade_type }}">{{ report.summary_transpose_totals.trade_type }}</td>
+                                {% for mk, _lbl in report.summary_transpose_metrics %}
+                                <td class="cac-num">{{ "{:,.2f}".format(report.summary_transpose_totals[mk]) }}</td>
+                                {% endfor %}
+                                <td class="cac-num cac-td-gp">{{ "{:,.2f}".format(report.summary_transpose_totals.gross_profit) }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if report and cac_client_detail_json is defined and cac_client_detail_json %}
+    {% set il = cac_client_detail_json.initial_locked %}
+    {% set nf = (il['trade_types']|length) + (il['customers']|length) + (il['vendors']|length) + (il['ids']|length) %}
+    <div class="row mb-3">
+        <div class="col-12">
+            <div id="cacCardDetail" data-cac-date-from="{{ date_from }}" data-cac-date-to="{{ date_to }}" data-cac-journals-url="{{ url_for('main.api_cac_cluster_journals') }}" data-cac-base-url="{{ url_for('main.index') }}">
+                <div class="cac-bfr-card-head" style="position:relative;">
+                    <i class="bi bi-table"></i>
+                    <h2>Worksheet details</h2>
+                    <div style="flex:1;"></div>
+                    <button type="button" id="cacExcelExportBtn" title="Download Excel (current filters, all matching rows)"
+                       style="margin-right:0.5rem; padding: 0.4rem 0.75rem; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 4px; font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 500; color: #374151; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <i class="bi bi-file-earmark-spreadsheet"></i> Excel
+                    </button>
+                    <div style="position: relative;">
+                        <button type="button" id="cacFilterHeader" onclick="toggleCacFilter(event)" style="padding: 0.4rem 0.75rem; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 4px; font-family: 'Inter', sans-serif; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; font-weight: 500; color: #374151;">
+                            <i class="bi bi-funnel" style="font-size: 14px;"></i>
+                            <span>Filters</span>
+                            <span id="cacFilterBadge" style="{% if nf > 0 %}display: inline-flex{% else %}display: none{% endif %}; background: #DC2626; color: white; border-radius: 50%; min-width: 18px; height: 18px; padding: 0 4px; align-items: center; justify-content: center; font-size: 10px; font-weight: 600;">{% if nf > 0 %}{{ nf }}{% endif %}</span>
+                            <i class="bi bi-chevron-down" id="cacFilterChevron" style="font-size: 10px; transition: transform 0.2s;"></i>
+                        </button>
+                        <div id="cacFilterContent" style="display: none; position: absolute; top: 100%; right: 0; margin-top: 0.5rem; background: white; border: 1px solid #E5E7EB; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); z-index: 10001; min-width: 340px; max-width: 480px; padding: 1rem;">
+                            <p style="margin:0 0 0.65rem 0; font-size: 10px; font-weight: 600; color: #6B7280; text-transform: uppercase; letter-spacing: 0.04em;">Add filter</p>
+                            <div style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem; margin-bottom: 0.75rem;">
+                                <select id="cacLockField" style="padding: 0.45rem 0.5rem; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 12px; min-width: 118px; flex-shrink: 0;">
+                                    <option value="trade_type">Trade type</option>
+                                    <option value="customer">Customer</option>
+                                    <option value="vendor">Final vendor</option>
+                                    <option value="id">ID</option>
+                                </select>
+                                <input type="text" id="cacLockValue" list="cacTradeDatalist" placeholder="Value (exact trade type or contains…)" autocomplete="off"
+                                    style="flex: 1; min-width: 140px; padding: 0.45rem 0.55rem; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 12px; box-sizing: border-box;">
+                                <datalist id="cacTradeDatalist"></datalist>
+                                <button type="button" id="cacLockAdd" style="padding: 0.45rem 0.75rem; background: #2d5f3f; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0;">Add</button>
+                            </div>
+                            <div style="margin-bottom: 0.65rem; position: relative;">
+                                <button type="button" id="cacLockedFiltersButton" style="width: 100%; padding: 0.45rem 0.65rem; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 11px; color: #374151; cursor: pointer; text-align: left; display: flex; align-items: center; justify-content: space-between;">
+                                    <span>Active filters (<span id="cacLockedCount">0</span>)</span>
+                                    <i class="bi bi-chevron-down" id="cacLockedChevron" style="font-size: 10px; transition: transform 0.2s;"></i>
+                                </button>
+                                <div id="cacLockedFiltersPanel" style="display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: white; border: 1px solid #E5E7EB; border-radius: 6px; max-height: 220px; overflow-y: auto; box-shadow: 0 4px 6px rgba(0,0,0,0.08); z-index: 2; padding: 0.5rem;">
+                                    <div id="cacLockedFilters" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
+                                </div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; padding-top: 0.5rem; border-top: 1px solid #E5E7EB; margin-bottom: 0.5rem;">
+                                <span style="font-size: 11px; font-weight: 600; color: #374151;">Filter logic</span>
+                                <div style="display: flex; border: 1px solid #E5E7EB; border-radius: 4px; overflow: hidden;">
+                                    <button type="button" class="cac-logic-btn" id="cacLogicAND" data-cac-logic="AND" style="padding: 0.35rem 0.7rem; border: none; font-size: 11px; cursor: pointer; font-weight: 600;">AND</button>
+                                    <button type="button" class="cac-logic-btn" id="cacLogicOR" data-cac-logic="OR" style="padding: 0.35rem 0.7rem; border: none; border-left: 1px solid #E5E7EB; font-size: 11px; cursor: pointer; font-weight: 600;">OR</button>
+                                </div>
+                                <span style="font-size: 10px; color: #9CA3AF; line-height: 1.35;">AND = every group must match. OR = any group with locks may match.</span>
+                            </div>
+                            <div style="display: flex; justify-content: flex-end;">
+                                <button type="button" id="cacClearFilters" style="padding: 0.3rem 0.75rem; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 11px; color: #374151; cursor: pointer;">Clear all</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="cac-bfr-scroll">
+                    {% set cac_detail_colspan = 5 + (report.wks_columns|length) + 1 %}
+                    {% set cac_n_metric_cols = (report.wks_columns|length) + 1 %}
+                    {% set cac_metric_pct = (47.0 / cac_n_metric_cols) if cac_n_metric_cols else 0 %}
+                    <table class="cac-bfr-table" id="cac-detail-table">
+                        <colgroup>
+                            <col class="cac-d-col-exp" style="width: 2%;" />
+                            <col class="cac-d-col-wks" style="width: 6%;" />
+                            <col class="cac-d-col-tt" style="width: 9%;" />
+                            <col class="cac-d-col-cust" style="width: 18%;" />
+                            <col class="cac-d-col-vend" style="width: 18%;" />
+                            {% for key, label in report.wks_columns %}
+                            <col class="cac-d-col-metric" style="width: {{ cac_metric_pct|round(4) }}%;" />
+                            {% endfor %}
+                            <col class="cac-d-col-metric" style="width: {{ cac_metric_pct|round(4) }}%;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="rwm-th-expand" aria-label="Expand cluster"></th>
+                                <th class="cac-d-text">ID</th>
+                                <th class="cac-d-text">Trade type</th>
+                                <th class="cac-d-text">Customer</th>
+                                <th class="cac-d-text">Final vendor</th>
+                                {% for key, label in report.wks_columns %}
+                                <th class="cac-th-num cac-detail-metric-col">{{ label }}</th>
+                                {% endfor %}
+                                <th class="cac-th-num cac-th-gp cac-detail-metric-col">Gross Profit</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cac-detail-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="cac-detail-pagination" style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.75rem; padding-top: 0.75rem; padding-bottom: 0.5rem; border-top: 1px solid #E5E7EB; font-family: 'Inter', sans-serif; font-size: 11px; flex-shrink: 0;">
+                    <div id="cac-pg-summary" style="color: #6B7280;">Showing —</div>
+                    <div id="cac-pg-nav" style="display: flex; align-items: center; gap: 0.5rem;"></div>
+                </div>
+                <script type="application/json" id="cac-client-detail-json">{{ cac_client_detail_json | tojson }}</script>
+                {% if cac_export_payload %}
+                <script type="application/json" id="cac-excel-payload">{{ cac_export_payload | tojson }}</script>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if report and not error_message and row_count is defined and row_count == 0 %}
+    <div class="row">
+        <div class="col-12">
+            <div class="cac-alert cac-alert-warn">
+                The ledger returned no rows for this date range.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+function cacThinBorderCell(cell) {
+  cell.border = {
+    top: { style: 'thin', color: { argb: 'FFD3D3D3' } },
+    bottom: { style: 'thin', color: { argb: 'FFD3D3D3' } },
+    left: { style: 'thin', color: { argb: 'FFD3D3D3' } },
+    right: { style: 'thin', color: { argb: 'FFD3D3D3' } }
+  };
+}
+
+async function cacExportCostingToExcel() {
+  var el = document.getElementById('cac-excel-payload');
+  if (!el || !window.ExcelJS) {
+    return;
+  }
+  var payload;
+  try {
+    payload = JSON.parse(el.textContent);
+  } catch (e) {
+    return;
+  }
+  if (!payload || !payload.summary || !payload.detail) {
+    return;
+  }
+  var p = payload.period || {};
+  var workbook = new ExcelJS.Workbook();
+
+  function styleHeaderRow(row, colCount) {
+    row.font = { name: 'Calibri', size: 11, bold: true };
+    row.alignment = { horizontal: 'left' };
+    row.height = 20;
+    for (var c = 1; c <= colCount; c++) {
+      var cell = row.getCell(c);
+      cacThinBorderCell(cell);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+    }
+  }
+
+  function styleDataRow(row, colCount, numericFromCol) {
+    row.font = { name: 'Calibri', size: 11 };
+    row.alignment = { horizontal: 'left' };
+    row.height = 20;
+    for (var c = 1; c <= colCount; c++) {
+      var cell = row.getCell(c);
+      cacThinBorderCell(cell);
+      if (c >= numericFromCol && typeof cell.value === 'number') {
+        cell.numFmt = '#,##0.00';
+      }
+    }
+  }
+
+  // —— Summary sheet (same client-side pattern as outstanding-overdue / ExcelJS) ——
+  var ws0 = workbook.addWorksheet('Summary by trade type', { views: [{ zoomScale: 90 }] });
+  var sh = payload.summary.headers.length;
+  ws0.addRow(['Costing Gap  ' + (p.from || '') + '  to  ' + (p.to || '')]);
+  ws0.mergeCells(1, 1, 1, Math.max(sh, 1));
+  ws0.getRow(1).font = { name: 'Calibri', size: 11 };
+  ws0.getRow(1).height = 20;
+  ws0.addRow([]);
+  var h0 = ws0.addRow(payload.summary.headers);
+  styleHeaderRow(h0, sh);
+  payload.summary.rows.forEach(function (cells) {
+    var r = ws0.addRow(cells);
+    styleDataRow(r, sh, 2);
+  });
+  var f0 = ws0.addRow(payload.summary.footer);
+  f0.font = { name: 'Calibri', size: 11, bold: true };
+  f0.height = 20;
+  for (var fc = 1; fc <= sh; fc++) {
+    var fcell = f0.getCell(fc);
+    cacThinBorderCell(fcell);
+    if (fc >= 2 && typeof fcell.value === 'number') {
+      fcell.numFmt = '#,##0.00';
+    }
+  }
+
+  // —— Worksheet details (respect active client filters when CAC_DETAIL is present) ——
+  var ws1 = workbook.addWorksheet('Worksheet details', { views: [{ zoomScale: 90 }] });
+  var dh = payload.detail.headers.length;
+  var h1 = ws1.addRow(payload.detail.headers);
+  styleHeaderRow(h1, dh);
+  var detailRows = payload.detail.rows;
+  if (window.CAC_DETAIL && typeof window.CAC_DETAIL.getFilteredRowsForExcel === 'function') {
+    detailRows = window.CAC_DETAIL.getFilteredRowsForExcel();
+  }
+  detailRows.forEach(function (cells) {
+    var r = ws1.addRow(cells);
+    styleDataRow(r, dh, 5);
+  });
+
+  var buffer = await workbook.xlsx.writeBuffer();
+  var blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  var url = window.URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'costing_gap_' + (p.from || '') + '_' + (p.to || '') + '.xlsx';
+  a.click();
+  window.URL.revokeObjectURL(url);
+}
+
+function toggleCacFilter(ev) {
+  ev.stopPropagation();
+  var panel = document.getElementById('cacFilterContent');
+  var chev = document.getElementById('cacFilterChevron');
+  if (!panel) return;
+  var open = panel.style.display === 'block';
+  panel.style.display = open ? 'none' : 'block';
+  if (panel.classList) { panel.classList.toggle('cac-filter-open', !open); }
+  if (chev) chev.style.transform = open ? '' : 'rotate(180deg)';
+}
+document.addEventListener('click', function (e) {
+  var hdr = document.getElementById('cacFilterHeader');
+  var panel = document.getElementById('cacFilterContent');
+  if (!panel || !hdr) return;
+  if (panel.style.display === 'block' && !hdr.contains(e.target) && !panel.contains(e.target)) {
+    panel.style.display = 'none';
+    var chev = document.getElementById('cacFilterChevron');
+    if (chev) chev.style.transform = '';
+  }
+});
+
+(function () {
+  var ex = document.getElementById('cacExcelExportBtn');
+  if (ex) {
+    ex.addEventListener('click', function () {
+      cacExportCostingToExcel();
+    });
+  }
+})();
+
+function cacEsc(s) {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function cacFmtMoney(n) {
+  if (typeof n !== 'number' || isNaN(n)) return '';
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function cacFmt2(n) {
+  var x = Number(n);
+  if (typeof n !== 'number' || isNaN(x)) x = parseFloat(n);
+  if (isNaN(x)) return '—';
+  return x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+var CAC_LEDGER_INCOME_STATEMENT = 'Income Statement';
+
+function cacLedgerStatementTypeIsIncome(st) {
+  if (st === null || st === undefined) return false;
+  return String(st).trim().toLowerCase() === CAC_LEDGER_INCOME_STATEMENT.toLowerCase();
+}
+
+/** Build ledger table once; rows carry data-cac-income for instant client-side filter (no innerHTML on toggle). */
+function cacRenderLedgerTable(rows) {
+  var cols = [
+    'TranType', 'Customer', 'CustomerID', 'Vendor', 'VendorID', 'GLAcct', 'HcAmount',
+    'Description', 'StatementType', 'ProfitabilityComponent'
+  ];
+  var th = cols.map(function (x, i) {
+    var cls = (i === 6) ? ' class="rwm-ec-num cac-detail-metric-col"' : '';
+    return '<th' + cls + '>' + cacEsc(x) + '</th>';
+  }).join('');
+  var list = rows || [];
+  var body = list.map(function (r) {
+    var inc = cacLedgerStatementTypeIsIncome(r.statement_type) ? '1' : '0';
+    return (
+      '<tr data-cac-income="' + inc + '"><td>' + cacEsc(r.tran_type) + '</td><td>' + cacEsc(r.customer) + '</td><td>' + cacEsc(r.customer_id) + '</td>' +
+      '<td>' + cacEsc(r.vendor) + '</td><td>' + cacEsc(r.vendor_id) + '</td><td>' + cacEsc(r.gl_acct) + '</td>' +
+      '<td class="rwm-ec-num cac-detail-metric-col">' + cacFmtMoney(r.hc_amount) + '</td>' +
+      '<td>' + cacEsc(r.description) + '</td><td>' + cacEsc(r.statement_type) + '</td><td>' + cacEsc(r.profitability_component) + '</td></tr>'
+    );
+  }).join('');
+  if (!body) {
+    body =
+      '<tr class="cac-ledger-empty-all"><td colspan="10" style="color:#9CA3AF;padding:0.65rem 0.75rem;">No transaction ledger lines in this period for this worksheet group.</td></tr>';
+  } else {
+    body +=
+      '<tr class="cac-ledger-filter-empty" hidden><td colspan="10" style="color:#9CA3AF;padding:0.65rem 0.75rem;">No Income Statement lines match this filter.</td></tr>';
+  }
+  return '<table class="rwm-expand-table cac-cluster-journal-table"><thead><tr>' + th + '</tr></thead><tbody>' + body + '</tbody></table>';
+}
+
+/** Toggle row visibility only — O(n) DOM, no HTML parse (cf. outstanding-overdue client filters). */
+function cacApplyLedgerIncomeFilter(panel) {
+  var legWrap = panel && panel.querySelector('[data-cac-ledger-wrap]');
+  if (!legWrap) return;
+  var table = legWrap.querySelector('table.cac-cluster-journal-table');
+  if (!table) return;
+  var cb = panel.querySelector('.cac-ledger-is-only');
+  var only = cb && cb.checked;
+  var dataRows = table.querySelectorAll('tbody tr[data-cac-income]');
+  var visible = 0;
+  for (var i = 0; i < dataRows.length; i++) {
+    var tr = dataRows[i];
+    var show = !only || tr.getAttribute('data-cac-income') === '1';
+    tr.hidden = !show;
+    if (show) visible++;
+  }
+  var emptyFilter = table.querySelector('tbody tr.cac-ledger-filter-empty');
+  var emptyAll = table.querySelector('tbody tr.cac-ledger-empty-all');
+  if (emptyFilter) {
+    emptyFilter.hidden = !(only && dataRows.length > 0 && visible === 0);
+  }
+  if (emptyAll) {
+    /* No ledger lines at all: keep the empty message visible unless we only use the filter-empty row. */
+    emptyAll.hidden = only && dataRows.length > 0 && visible === 0;
+  }
+}
+function cacRenderIcTable(rows) {
+  var cols = ['INTER-COMPANY', 'JOURNAL', 'POST DATE', 'WKS#', 'VENDOR', 'CUSTOMER', 'G/L ACCT', 'AMOUNT USD'];
+  var th = cols.map(function (x, i) {
+    var cls = (i === 7) ? ' class="rwm-ec-num cac-detail-metric-col"' : '';
+    return '<th' + cls + '>' + cacEsc(x) + '</th>';
+  }).join('');
+  var body = (rows || []).map(function (r) {
+    return (
+      '<tr><td>' + cacEsc(r.inter_company) + '</td><td>' + cacEsc(r.journal) + '</td><td>' + cacEsc(r.post_date) + '</td><td>' + cacEsc(r.wks_no) + '</td>' +
+      '<td>' + cacEsc(r.vendor) + '</td><td>' + cacEsc(r.customer) + '</td><td>' + cacEsc(r.gl_acct) + '</td>' +
+      '<td class="rwm-ec-num cac-detail-metric-col">' + cacFmtMoney(r.amount_usd) + '</td></tr>'
+    );
+  }).join('');
+  if (!body) {
+    body = '<tr><td colspan="8" style="color:#9CA3AF;padding:0.65rem 0.75rem;">No intercompany journal lines in this period for this worksheet group.</td></tr>';
+  }
+  return '<table class="rwm-expand-table cac-cluster-journal-table"><thead><tr>' + th + '</tr></thead><tbody>' + body + '</tbody></table>';
+}
+function cacLoadClusterJournals(panel, apiUrl, df, dt, wks) {
+  if (!panel || panel.getAttribute('data-cac-journals-loaded') === '1') return;
+  var legWrap = panel.querySelector('[data-cac-ledger-wrap]');
+  var icWrap = panel.querySelector('[data-cac-ic-wrap]');
+  if (!legWrap || !icWrap) return;
+  var u = apiUrl + '?date_from=' + encodeURIComponent(df) + '&date_to=' + encodeURIComponent(dt) + '&wks=' + encodeURIComponent(wks);
+  legWrap.innerHTML = '<span style="color:#6B7280;font-size:11px;padding:0.5rem 0.65rem;display:inline-block;">Loading…</span>';
+  icWrap.innerHTML = '<span style="color:#6B7280;font-size:11px;padding:0.5rem 0.65rem;display:inline-block;">Loading…</span>';
+  fetch(u)
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.error) {
+        panel.__cacLedgerRows = null;
+        legWrap.innerHTML = '<p style="color:#B91C1C;font-size:11px;margin:0.5rem 0.65rem;">' + cacEsc(data.error) + '</p>';
+        icWrap.innerHTML = '';
+        return;
+      }
+      panel.__cacLedgerRows = data.ledger || [];
+      legWrap.innerHTML = cacRenderLedgerTable(panel.__cacLedgerRows);
+      icWrap.innerHTML = cacRenderIcTable(data.ic_journal);
+      panel.setAttribute('data-cac-journals-loaded', '1');
+      cacApplyLedgerIncomeFilter(panel);
+    })
+    .catch(function () {
+      panel.__cacLedgerRows = null;
+      legWrap.innerHTML = '<p style="color:#B91C1C;font-size:11px;margin:0.5rem 0.65rem;">Failed to load journals.</p>';
+      icWrap.innerHTML = '';
+    });
+}
+
+var gCac = {
+  allRows: [],
+  wksCols: [],
+  locks: { trade_types: [], customers: [], vendors: [], ids: [] },
+  logicAnd: true,
+  page: 1,
+  pageSize: 15
+};
+
+function cacBuildComparisonUrl(extra) {
+  extra = extra || {};
+  var card = document.getElementById('cacCardDetail');
+  var base = (card && card.getAttribute('data-cac-base-url')) || window.location.pathname.split('?')[0];
+  var df = extra.date_from != null ? extra.date_from : (document.getElementById('date_from') && document.getElementById('date_from').value) || '';
+  var dt = extra.date_to != null ? extra.date_to : (document.getElementById('date_to') && document.getElementById('date_to').value) || '';
+  var ps = extra.page_size != null ? extra.page_size : (document.getElementById('page_size') && document.getElementById('page_size').value) || '15';
+  var pg = extra.page != null ? extra.page : gCac.page;
+  var p = new URLSearchParams();
+  p.set('date_from', df);
+  p.set('date_to', dt);
+  p.set('page_size', String(ps));
+  p.set('page', String(pg));
+  gCac.locks.trade_types.forEach(function (v) { p.append('flt_trade', v); });
+  gCac.locks.customers.forEach(function (v) { p.append('flt_customer', v); });
+  gCac.locks.vendors.forEach(function (v) { p.append('flt_vendor', v); });
+  gCac.locks.ids.forEach(function (v) { p.append('flt_id', v); });
+  p.set('flt_logic', gCac.logicAnd ? 'AND' : 'OR');
+  if (extra.refresh_pim) p.set('refresh_pim', '1');
+  if (extra.refresh_cache) p.set('refresh_cache', '1');
+  return base + '?' + p.toString();
+}
+
+function cacRowMatch(wr) {
+  function mt() {
+    if (!gCac.locks.trade_types.length) return true;
+    var t = String(wr.trade_type || '').trim().toLowerCase();
+    return gCac.locks.trade_types.some(function (x) {
+      return t === String(x).trim().toLowerCase();
+    });
+  }
+  function mc() {
+    if (!gCac.locks.customers.length) return true;
+    var h = String(wr.customer_nm || '').toLowerCase();
+    return gCac.locks.customers.some(function (x) {
+      return h.indexOf(String(x).toLowerCase()) !== -1;
+    });
+  }
+  function mv() {
+    if (!gCac.locks.vendors.length) return true;
+    var h = String(wr.final_vendor_nm || '').toLowerCase();
+    return gCac.locks.vendors.some(function (x) {
+      return h.indexOf(String(x).toLowerCase()) !== -1;
+    });
+  }
+  function mi() {
+    if (!gCac.locks.ids.length) return true;
+    var blob = [wr.wks_no, wr.ref_sono, wr.final_buysell_no]
+      .map(function (x) {
+        return String(x || '').trim();
+      })
+      .join(' ')
+      .toLowerCase();
+    return gCac.locks.ids.some(function (x) {
+      return blob.indexOf(String(x).toLowerCase()) !== -1;
+    });
+  }
+  if (gCac.logicAnd) return mt() && mc() && mv() && mi();
+  var parts = [];
+  if (gCac.locks.trade_types.length) parts.push(mt());
+  if (gCac.locks.customers.length) parts.push(mc());
+  if (gCac.locks.vendors.length) parts.push(mv());
+  if (gCac.locks.ids.length) parts.push(mi());
+  if (!parts.length) return true;
+  return parts.some(Boolean);
+}
+
+function cacPaginationSpecs(cur, totalPages) {
+  if (totalPages <= 1) return [];
+  var out = [];
+  var lastEll = false;
+  for (var i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (cur - 2 <= i && i <= cur + 2)) {
+      out.push(['page', i]);
+      lastEll = false;
+    } else if (i === cur - 3 || i === cur + 3) {
+      if (!lastEll) {
+        out.push(['ellipsis', null]);
+        lastEll = true;
+      }
+    }
+  }
+  return out;
+}
+
+/** Percentage colgroup for expanded Final WKS / cluster member grid (fits panel width, no h-scroll). */
+function cacFinalWksMembersColgroup(numMetrics) {
+  var nTail = numMetrics + 3;
+  var p = (100 - 7 - 9 - 16) / nTail;
+  var html = '<colgroup><col style="width:7%" /><col style="width:9%" /><col style="width:16%" />';
+  var i;
+  for (i = 0; i < nTail; i++) {
+    html += '<col style="width:' + p.toFixed(4) + '%" />';
+  }
+  html += '</colgroup>';
+  return html;
+}
+
+function cacRowPairHtml(wr, wksCols, colspan) {
+  var members = wr.members || [];
+  var nest = '';
+  if (members.length) {
+    var head = members.length > 1 ? 'Worksheets in cluster' : 'Worksheet';
+    nest +=
+      '<p class="cac-nested-heading" style="margin-top:0;">' +
+      cacEsc(head) +
+      '</p><div class="rwm-expand-table-wrap cac-finalwks-members-wrap"><table class="rwm-expand-table cac-finalwks-members-table">' +
+      cacFinalWksMembersColgroup(wksCols.length) +
+      '<thead><tr><th class="cac-nest-text">BuySell</th><th class="cac-nest-text">Trade type</th><th class="cac-nest-text">Company</th>';
+    var w;
+    for (w = 0; w < wksCols.length; w++) {
+      nest += '<th class="rwm-ec-num cac-detail-metric-col">' + cacEsc(wksCols[w][1]) + '</th>';
+    }
+    nest +=
+      '<th class="rwm-ec-num cac-th-gp cac-detail-metric-col">Gross Profit</th><th class="rwm-ec-num cac-detail-metric-col">IC elim. sales</th><th class="rwm-ec-num cac-detail-metric-col">IC elim. purchase</th></tr></thead><tbody>';
+    for (var mi = 0; mi < members.length; mi++) {
+      var m = members[mi];
+      nest +=
+        '<tr><td class="cac-line" title="' +
+        cacEsc(m.member_wks) +
+        '">' +
+        cacEsc(m.member_wks) +
+        '</td><td class="cac-nest-text" title="' +
+        cacEsc(m.trade_type) +
+        '">' +
+        cacEsc(m.trade_type) +
+        '</td><td class="cac-nest-text" title="' +
+        cacEsc(m.company_nm) +
+        '">' +
+        cacEsc(m.company_nm) +
+        '</td>';
+      for (w = 0; w < wksCols.length; w++) {
+        nest += '<td class="rwm-ec-num cac-detail-metric-col">' + cacFmt2(m[wksCols[w][0]]) + '</td>';
+      }
+      nest +=
+        '<td class="rwm-ec-num cac-td-gp cac-detail-metric-col">' +
+        cacFmt2(m.row_total) +
+        '</td><td class="rwm-ec-num cac-detail-metric-col">' +
+        cacFmt2(m.ic_elim_sales) +
+        '</td><td class="rwm-ec-num cac-detail-metric-col">' +
+        cacFmt2(m.ic_elim_purchase) +
+        '</td></tr>';
+    }
+    nest += '</tbody></table></div>';
+  }
+  var cw = cacEsc(wr.cluster_wks_csv || '');
+  var html = '';
+  html += '<tr class="cac-final-data-row rwm-data-row">';
+  html +=
+    '<td class="rwm-expand-cell"><button type="button" class="rwm-expand-btn" aria-expanded="false" aria-label="Worksheet details, transaction ledger, and intercompany journal" title="Details, ledger &amp; intercompany"><i class="bi bi-chevron-right" aria-hidden="true"></i></button></td>';
+  html += '<td class="cac-line cac-d-text" title="' + cacEsc(wr.wks_no) + '">' + cacEsc(wr.wks_no) + '</td>';
+  html += '<td class="cac-d-text" title="' + cacEsc(wr.trade_type) + '">' + cacEsc(wr.trade_type) + '</td>';
+  html +=
+    '<td class="cac-d-text" title="' +
+    cacEsc(wr.customer_nm) +
+    '">' +
+    cacEsc(wr.customer_nm) +
+    '</td>';
+  html +=
+    '<td class="cac-d-text" title="' +
+    cacEsc(wr.final_vendor_nm) +
+    '">' +
+    cacEsc(wr.final_vendor_nm) +
+    '</td>';
+  var wx;
+  for (wx = 0; wx < wksCols.length; wx++) {
+    html += '<td class="cac-num cac-detail-metric-col">' + cacFmt2(wr[wksCols[wx][0]]) + '</td>';
+  }
+  html += '<td class="cac-num cac-td-gp cac-detail-metric-col">' + cacFmt2(wr.row_total) + '</td></tr>';
+  html +=
+    '<tr class="rwm-expand-panel" style="display: none;" data-cac-cluster-wks="' +
+    cw +
+    '"><td colspan="' +
+    colspan +
+    '" class="rwm-expand-panel-cell"><div class="rwm-expand-inner cac-expand-inner-fullwidth">';
+  html += nest;
+  html +=
+    '<div class="cac-cluster-journal-section"><p class="cac-nested-heading">Transaction ledger (worksheet group)</p><div class="cac-ledger-filter-row"><label class="cac-ledger-filter-label"><input type="checkbox" class="cac-ledger-is-only" aria-label="Show only Income Statement lines in the transaction ledger" /><span>Income Statement only</span></label></div><div class="rwm-expand-table-wrap" data-cac-ledger-wrap><span style="color:#9CA3AF;font-size:11px;padding:0.5rem 0.65rem;display:inline-block;">Expand row — journal lines load here.</span></div></div>';
+  html +=
+    '<div class="cac-cluster-journal-section"><p class="cac-nested-heading">Intercompany eliminations</p><div class="rwm-expand-table-wrap" data-cac-ic-wrap><span style="color:#9CA3AF;font-size:11px;padding:0.5rem 0.65rem;display:inline-block;">Expand row — IC journal loads here.</span></div></div>';
+  html += '</div></td></tr>';
+  return html;
+}
+
+function cacWrToExcelRow(wr) {
+  var row = [wr.wks_no || '—', wr.trade_type || '—', wr.customer_nm || '—', wr.final_vendor_nm || '—'];
+  gCac.wksCols.forEach(function (col) {
+    row.push(Number(wr[col[0]] || 0));
+  });
+  row.push(Number(wr.row_total || 0));
+  return row;
+}
+
+function cacApplyWksFiltersAndRender() {
+  var tbody = document.getElementById('cac-detail-tbody');
+  var pgNav = document.getElementById('cac-pg-nav');
+  var pgSum = document.getElementById('cac-pg-summary');
+  var colspan = 5 + (gCac.wksCols && gCac.wksCols.length ? gCac.wksCols.length : 0) + 1;
+  if (!tbody) return;
+  if (!gCac.allRows.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="' +
+      colspan +
+      '" style="padding:1rem;color:#6B7280;text-align:center;">No final worksheets in this period.</td></tr>';
+    if (pgNav) pgNav.innerHTML = '';
+    if (pgSum) pgSum.textContent = 'Showing 0–0 of 0 final worksheets';
+    try {
+      history.replaceState(null, '', cacBuildComparisonUrl({}));
+    } catch (e1) {}
+    window.CAC_DETAIL = window.CAC_DETAIL || {};
+    window.CAC_DETAIL.getFilteredRowsForExcel = function () {
+      return [];
+    };
+    return;
+  }
+  var filtered = gCac.allRows.filter(cacRowMatch);
+  var total = filtered.length;
+  if (!total && gCac.allRows.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="' +
+      colspan +
+      '" style="padding:1rem;color:#92400E;text-align:center;">No worksheets match the current filters. Adjust or clear filters.</td></tr>';
+    if (pgSum) pgSum.textContent = '0 matching final worksheets';
+    if (pgNav) pgNav.innerHTML = '';
+    var nActive2 =
+      gCac.locks.trade_types.length +
+      gCac.locks.customers.length +
+      gCac.locks.vendors.length +
+      gCac.locks.ids.length;
+    var badge2 = document.getElementById('cacFilterBadge');
+    if (badge2) {
+      badge2.style.display = nActive2 ? 'inline-flex' : 'none';
+      badge2.textContent = nActive2 ? String(nActive2) : '';
+    }
+    var lc2 = document.getElementById('cacLockedCount');
+    if (lc2) lc2.textContent = String(nActive2);
+    try {
+      history.replaceState(null, '', cacBuildComparisonUrl({}));
+    } catch (e1b) {}
+    var pim2 = document.getElementById('cacPimRefreshLink');
+    if (pim2) pim2.href = cacBuildComparisonUrl({ refresh_pim: '1' });
+    var rc2 = document.getElementById('cacCacheRefreshLink');
+    if (rc2) rc2.href = cacBuildComparisonUrl({ refresh_cache: '1' });
+    window.CAC_DETAIL = window.CAC_DETAIL || {};
+    window.CAC_DETAIL.getFilteredRowsForExcel = function () {
+      return [];
+    };
+    return;
+  }
+  var tp = Math.max(1, Math.ceil(total / gCac.pageSize));
+  if (gCac.page > tp) gCac.page = tp;
+  var start = (gCac.page - 1) * gCac.pageSize;
+  var slice = filtered.slice(start, start + gCac.pageSize);
+  var h = '';
+  for (var i = 0; i < slice.length; i++) {
+    h += cacRowPairHtml(slice[i], gCac.wksCols, colspan);
+  }
+  tbody.innerHTML = h;
+  var from = total ? start + 1 : 0;
+  var to = total ? Math.min(start + gCac.pageSize, total) : 0;
+  if (pgSum) {
+    pgSum.textContent =
+      'Showing ' + from + '–' + to + ' of ' + total + ' final worksheet' + (total === 1 ? '' : 's');
+  }
+  if (pgNav) {
+    var specs = cacPaginationSpecs(gCac.page, tp);
+    var nav = '';
+    if (gCac.page > 1 && total) {
+      nav +=
+        '<button type="button" class="cac-pg-btn" data-cac-pg="' +
+        (gCac.page - 1) +
+        '" style="padding: 0.25rem 0.5rem; border: 1px solid #D1D5DB; background: #FFFFFF; border-radius: 4px; color: #374151; font-size: 11px; cursor: pointer;">Previous</button>';
+    } else {
+      nav +=
+        '<span style="padding: 0.25rem 0.5rem; border: 1px solid #D1D5DB; background: #FFFFFF; border-radius: 4px; color: #9CA3AF; font-size: 11px; opacity: 0.6;">Previous</span>';
+    }
+    nav += '<span style="display: flex; gap: 0.25rem; flex-wrap: wrap; align-items: center;">';
+    for (var s = 0; s < specs.length; s++) {
+      if (specs[s][0] === 'ellipsis') {
+        nav += '<span style="padding: 0.25rem 0.5rem; color: #6B7280; font-size: 11px;">…</span>';
+      } else {
+        var pn = specs[s][1];
+        var cur = pn === gCac.page;
+        nav +=
+          '<button type="button" class="cac-pg-btn" data-cac-pg="' +
+          pn +
+          '" style="padding: 0.25rem 0.5rem; border: 1px solid ' +
+          (cur ? '#2d5f3f' : '#D1D5DB') +
+          '; background: ' +
+          (cur ? '#2d5f3f' : '#FFFFFF') +
+          '; border-radius: 4px; color: ' +
+          (cur ? 'white' : '#374151') +
+          '; font-size: 11px; min-width: 28px; text-align: center; cursor: pointer;">' +
+          pn +
+          '</button>';
+      }
+    }
+    nav += '</span>';
+    if (gCac.page < tp && total) {
+      nav +=
+        '<button type="button" class="cac-pg-btn" data-cac-pg="' +
+        (gCac.page + 1) +
+        '" style="padding: 0.25rem 0.5rem; border: 1px solid #D1D5DB; background: #FFFFFF; border-radius: 4px; color: #374151; font-size: 11px; cursor: pointer;">Next</button>';
+    } else {
+      nav +=
+        '<span style="padding: 0.25rem 0.5rem; border: 1px solid #D1D5DB; background: #FFFFFF; border-radius: 4px; color: #9CA3AF; font-size: 11px; opacity: 0.6;">Next</span>';
+    }
+    pgNav.innerHTML = nav;
+  }
+  var nActive =
+    gCac.locks.trade_types.length +
+    gCac.locks.customers.length +
+    gCac.locks.vendors.length +
+    gCac.locks.ids.length;
+  var badge = document.getElementById('cacFilterBadge');
+  if (badge) {
+    badge.style.display = nActive ? 'inline-flex' : 'none';
+    badge.textContent = nActive ? String(nActive) : '';
+  }
+  var lc = document.getElementById('cacLockedCount');
+  if (lc) lc.textContent = String(nActive);
+  try {
+    history.replaceState(null, '', cacBuildComparisonUrl({}));
+  } catch (e2) {}
+  var pim = document.getElementById('cacPimRefreshLink');
+  if (pim) pim.href = cacBuildComparisonUrl({ refresh_pim: '1' });
+  var rc = document.getElementById('cacCacheRefreshLink');
+  if (rc) rc.href = cacBuildComparisonUrl({ refresh_cache: '1' });
+  window.CAC_DETAIL = window.CAC_DETAIL || {};
+  window.CAC_DETAIL.getFilteredRowsForExcel = function () {
+    return gCac.allRows.filter(cacRowMatch).map(cacWrToExcelRow);
+  };
+}
+
+function cacRenderLockedChips() {
+  var box = document.getElementById('cacLockedFilters');
+  if (!box) return;
+  box.innerHTML = '';
+  var defs = [
+    ['trade_types', 'Trade type'],
+    ['customers', 'Customer'],
+    ['vendors', 'Final vendor'],
+    ['ids', 'ID']
+  ];
+  for (var d = 0; d < defs.length; d++) {
+    var key = defs[d][0];
+    var lab = defs[d][1];
+    var arr = gCac.locks[key];
+    for (var i = 0; i < arr.length; i++) {
+      var val = arr[i];
+      var rm = encodeURIComponent(JSON.stringify({ k: key, v: val }));
+      box.innerHTML +=
+        '<div class="cac-locked-chip"><span>' +
+        cacEsc(lab + ': ' + val) +
+        '</span><button type="button" class="cac-chip-remove" data-cac-rm="' +
+        rm +
+        '" aria-label="Remove">&times;</button></div>';
+    }
+  }
+}
+
+function cacInitWksClient() {
+  var el = document.getElementById('cac-client-detail-json');
+  if (!el) return;
+  var payload;
+  try {
+    payload = JSON.parse(el.textContent);
+  } catch (e) {
+    return;
+  }
+  if (!payload || !payload.rows) return;
+  gCac.allRows = payload.rows;
+  gCac.wksCols = payload.wks_columns || [];
+  gCac.page = Math.max(1, parseInt(payload.page, 10) || 1);
+  gCac.pageSize = parseInt(payload.page_size, 10) || 15;
+  var il = payload.initial_locked || {};
+  gCac.locks = {
+    trade_types: il.trade_types || [],
+    customers: il.customers || [],
+    vendors: il.vendors || [],
+    ids: il.ids || []
+  };
+  gCac.logicAnd = (payload.flt_logic || 'AND').toUpperCase() !== 'OR';
+  var dl = document.getElementById('cacTradeDatalist');
+  if (dl && payload.trade_type_options) {
+    dl.innerHTML = payload.trade_type_options
+      .map(function (t) {
+        var s = String(t);
+        return '<option value="' + s.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"></option>';
+      })
+      .join('');
+  }
+  var andBtn = document.getElementById('cacLogicAND');
+  var orBtn = document.getElementById('cacLogicOR');
+  function syncLogicUi() {
+    if (andBtn) {
+      andBtn.classList.toggle('cac-logic-active', gCac.logicAnd);
+    }
+    if (orBtn) {
+      orBtn.classList.toggle('cac-logic-active', !gCac.logicAnd);
+    }
+  }
+  syncLogicUi();
+  if (andBtn)
+    andBtn.addEventListener('click', function () {
+      gCac.logicAnd = true;
+      syncLogicUi();
+      gCac.page = 1;
+      cacRenderLockedChips();
+      cacApplyWksFiltersAndRender();
+    });
+  if (orBtn)
+    orBtn.addEventListener('click', function () {
+      gCac.logicAnd = false;
+      syncLogicUi();
+      gCac.page = 1;
+      cacRenderLockedChips();
+      cacApplyWksFiltersAndRender();
+    });
+  var fieldEl = document.getElementById('cacLockField');
+  var valEl = document.getElementById('cacLockValue');
+  var addBtn = document.getElementById('cacLockAdd');
+  var KEY_MAP = { trade_type: 'trade_types', customer: 'customers', vendor: 'vendors', id: 'ids' };
+  function addLock() {
+    if (!fieldEl || !valEl) return;
+    var fk = KEY_MAP[fieldEl.value];
+    if (!fk) return;
+    var v = String(valEl.value || '').trim();
+    if (!v) return;
+    var arr = gCac.locks[fk];
+    if (arr.some(function (x) { return x.toLowerCase() === v.toLowerCase(); })) return;
+    arr.push(v);
+    valEl.value = '';
+    gCac.page = 1;
+    cacRenderLockedChips();
+    cacApplyWksFiltersAndRender();
+  }
+  if (addBtn) addBtn.addEventListener('click', addLock);
+  if (valEl)
+    valEl.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        addLock();
+      }
+    });
+  var clr = document.getElementById('cacClearFilters');
+  if (clr)
+    clr.addEventListener('click', function () {
+      gCac.locks = { trade_types: [], customers: [], vendors: [], ids: [] };
+      gCac.page = 1;
+      cacRenderLockedChips();
+      cacApplyWksFiltersAndRender();
+    });
+  var lfBtn = document.getElementById('cacLockedFiltersButton');
+  var lfPanel = document.getElementById('cacLockedFiltersPanel');
+  var lfChev = document.getElementById('cacLockedChevron');
+  if (lfBtn && lfPanel) {
+    lfBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = lfPanel.style.display === 'block';
+      lfPanel.style.display = open ? 'none' : 'block';
+      if (lfChev) lfChev.style.transform = open ? '' : 'rotate(180deg)';
+    });
+    document.addEventListener('click', function (e) {
+      if (!lfPanel.contains(e.target) && e.target !== lfBtn && !lfBtn.contains(e.target)) {
+        lfPanel.style.display = 'none';
+        if (lfChev) lfChev.style.transform = '';
+      }
+    });
+  }
+  var lfBox = document.getElementById('cacLockedFilters');
+  if (lfBox) {
+    lfBox.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('.cac-chip-remove');
+      if (!b) return;
+      var raw = b.getAttribute('data-cac-rm');
+      var o;
+      try {
+        o = JSON.parse(decodeURIComponent(raw || ''));
+      } catch (e3) {
+        return;
+      }
+      if (!o || !gCac.locks[o.k]) return;
+      gCac.locks[o.k] = gCac.locks[o.k].filter(function (x) {
+        return x !== o.v;
+      });
+      gCac.page = 1;
+      cacRenderLockedChips();
+      cacApplyWksFiltersAndRender();
+    });
+  }
+  cacRenderLockedChips();
+  cacApplyWksFiltersAndRender();
+  var pgRoot = document.getElementById('cac-detail-pagination');
+  if (pgRoot) {
+    pgRoot.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('.cac-pg-btn');
+      if (!b) return;
+      var pgn = parseInt(b.getAttribute('data-cac-pg'), 10);
+      if (!isNaN(pgn)) {
+        gCac.page = pgn;
+        cacApplyWksFiltersAndRender();
+      }
+    });
+  }
+  var pf = document.getElementById('cacPeriodForm');
+  if (pf) {
+    pf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var df = document.getElementById('date_from') && document.getElementById('date_from').value;
+      var dt = document.getElementById('date_to') && document.getElementById('date_to').value;
+      var ps = document.getElementById('page_size') && document.getElementById('page_size').value;
+      window.location.href = cacBuildComparisonUrl({
+        date_from: df,
+        date_to: dt,
+        page_size: ps,
+        page: 1
+      });
+    });
+  }
+  var pim = document.getElementById('cacPimRefreshLink');
+  if (pim) pim.href = cacBuildComparisonUrl({ refresh_pim: '1' });
+  var rc = document.getElementById('cacCacheRefreshLink');
+  if (rc) rc.href = cacBuildComparisonUrl({ refresh_cache: '1' });
+}
+
+document.addEventListener('DOMContentLoaded', cacInitWksClient);
+
+(function () {
+  var tbl = document.getElementById('cac-detail-table');
+  var card = document.getElementById('cacCardDetail');
+  if (!tbl || !card) return;
+  var dateFrom = card.getAttribute('data-cac-date-from') || '';
+  var dateTo = card.getAttribute('data-cac-date-to') || '';
+  var apiUrl = card.getAttribute('data-cac-journals-url') || '/api/cac/cluster-journals';
+  tbl.addEventListener('click', function (ev) {
+    var btn = ev.target.closest && ev.target.closest('.rwm-expand-btn');
+    if (!btn || !tbl.contains(btn)) return;
+    ev.preventDefault();
+    var tr = btn.closest('tr');
+    var panel = tr && tr.nextElementSibling;
+    if (!panel || !panel.classList.contains('rwm-expand-panel')) return;
+    var open = panel.style.display === 'none' || panel.style.display === '';
+    panel.style.display = open ? 'table-row' : 'none';
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      var wks = panel.getAttribute('data-cac-cluster-wks') || '';
+      if (!wks || !dateFrom || !dateTo) return;
+      if (panel.getAttribute('data-cac-journals-loaded') === '1' && panel.__cacLedgerRows) {
+        cacApplyLedgerIncomeFilter(panel);
+      } else {
+        cacLoadClusterJournals(panel, apiUrl, dateFrom, dateTo, wks);
+      }
+    }
+  });
+  tbl.addEventListener(
+    'change',
+    function (ev) {
+      var cb = ev.target && ev.target.closest && ev.target.closest('.cac-ledger-is-only');
+      if (!cb || !tbl.contains(cb)) return;
+      ev.stopPropagation();
+      var panel = cb.closest('.rwm-expand-panel');
+      if (!panel || !panel.__cacLedgerRows) return;
+      cacApplyLedgerIncomeFilter(panel);
+    },
+    true
+  );
+  tbl.addEventListener(
+    'click',
+    function (ev) {
+      if (!ev.target || !ev.target.closest) return;
+      if (!tbl.contains(ev.target)) return;
+      if (ev.target.closest('.cac-ledger-filter-row')) ev.stopPropagation();
+    },
+    true
+  );
+})();
+</script>
+{% endblock %}
